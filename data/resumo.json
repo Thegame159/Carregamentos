@@ -6,14 +6,14 @@
  "kwh": "194,5 kWh",
  "carregamentos": "13",
  "km_mes": "1.067 km",
- "custo_100km": "3,87 €",
- "poupanca": "+53,21 €",
+ "custo_100km": "4,92 €",
+ "poupanca": "+42,03 €",
  "focus": "94,55 €",
  "gasoleo_100km": "8,86 €",
- "odometro": "132.724 km",
- "atualizado": "30/11 19:06",
- "bateria_pct": 44,
- "bateria": "44% · 182 km",
- "bateria_kwh": "28,2 kWh",
- "bateria_quando": "29/11 21:56"
+ "odometro": "132.745 km",
+ "atualizado": "30/11 19:08",
+ "bateria_pct": 100,
+ "bateria": "100% · 455 km",
+ "bateria_kwh": "64,0 kWh",
+ "bateria_quando": "30/11 19:06"
 }
