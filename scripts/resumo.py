@@ -67,7 +67,24 @@ def custo_real(mes):
         kp = sum(num(r['kwh']) * (ef(r) / num(r['valor']) if num(r['valor']) else 1) for r in ult)
         pref = sum(ef(r) - num(r['cashback']) for r in ult) / kp if kp else 0
     delta = (num(z['pct']) - num(a['pct'])) / 100 * 64
-    return (pg - delta * pref) / (num(z['odometro']) - num(a['odometro'])) * 100
+    # Energia na bateria vale ao preço dos últimos carregamentos (igual ao painel).
+    fica = 0
+    if delta > 0:
+        falta = delta
+        for r in reversed(fs):
+            k = num(r['kwh'])
+            if k <= 0:
+                continue
+            u = min(k, falta)
+            fica += u * (ef(r) - num(r['cashback'])) / k
+            falta -= u
+            if falta <= 0:
+                break
+        if falta > 0:
+            fica += falta * pref
+    else:
+        fica = delta * pref
+    return (pg - fica) / (num(z['odometro']) - num(a['odometro'])) * 100
 
 cr = custo_real(mes)
 if cr is not None and km:
