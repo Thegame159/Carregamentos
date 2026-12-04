@@ -82,8 +82,20 @@ def custo_real(mes):
                 break
         if falta > 0:
             fica += falta * pref
-    else:
-        fica = delta * pref
+    elif delta < 0:
+        # Energia que saiu da bateria = a dos últimos carregamentos antes da leitura inicial (igual ao painel).
+        falta = -delta
+        for r in reversed([r for r in todas if r['data'] <= da]):
+            k = num(r['kwh'])
+            if k <= 0:
+                continue
+            u = min(k, falta)
+            fica -= u * (ef(r) - num(r['cashback'])) / k
+            falta -= u
+            if falta <= 0:
+                break
+        if falta > 0:
+            fica -= falta * pref
     return (pg - fica) / (num(z['odometro']) - num(a['odometro'])) * 100
 
 cr = custo_real(mes)
