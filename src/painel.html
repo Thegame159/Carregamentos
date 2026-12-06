@@ -343,6 +343,8 @@
   const gemsDe = (f) => Math.min(Number(f.gems) || 0, Number(f.valor) || 0);
   const valorEf = (f) => (Number(f.valor) || 0) - gemsDe(f);
   const kwhPago = (f) => { const v = Number(f.valor) || 0, k = Number(f.kwh) || 0; return v > 0 ? k * valorEf(f) / v : k; };
+  // Taxas (ativação, tempo, estacionamento) que não são energia: o €/kWh mostra só o preço da energia.
+  const taxasDe = (f) => Math.min(Number(f.taxas) || 0, valorEf(f));
   dash.calc('por_mes', {
     inputs: ['faturas'],
     title: 'Gasto por mês',
@@ -710,7 +712,28 @@
     const todas = f.data.filter((x) => String(x.data) <= z.dia).slice(-15);
     const pRef = kwh > 0 ? pago / kwh : (() => { const k = todas.reduce((s, x) => s + kwhPago(x), 0); return k ? todas.reduce((s, x) => s + valorEf(x) - (Number(x.cashback) || 0), 0) / k : 0; })();
     const delta = (z.pct - a.pct) / 100 * 64;
-    const custo = pago - delta * pRef, km = z.km - a.km;
+    // A energia que ficou na bateria é a dos últimos carregamentos: vale ao preço deles (do mais recente para trás).
+    // Assim, carregar não mexe no custo dos km já feitos; o carregamento só conta quando for gasto.
+    let fica = 0;
+    if (delta > 0) {
+      let falta = delta;
+      for (const x of [...fs].reverse()) {
+        const k = Number(x.kwh) || 0; if (k <= 0) continue;
+        const u = Math.min(k, falta); fica += u * (valorEf(x) - (Number(x.cashback) || 0)) / k; falta -= u;
+        if (falta <= 0) break;
+      }
+      if (falta > 0) fica += falta * pRef;
+    } else if (delta < 0) {
+      // A energia que saiu da bateria é a dos últimos carregamentos antes da leitura inicial (do mais recente para trás).
+      let falta = -delta;
+      for (const x of f.data.filter((y) => String(y.data) <= a.dia).reverse()) {
+        const k = Number(x.kwh) || 0; if (k <= 0) continue;
+        const u = Math.min(k, falta); fica -= u * (valorEf(x) - (Number(x.cashback) || 0)) / k; falta -= u;
+        if (falta <= 0) break;
+      }
+      if (falta > 0) fica -= falta * pRef;
+    }
+    const custo = pago - fica, km = z.km - a.km;
     const dm = (d) => `${Number(d.dia.slice(8, 10))}/${Number(d.dia.slice(5, 7))}`;
     return { valor: custo / km * 100, km, de: dm(a), ate: dm(z) };
   };
@@ -1037,7 +1060,7 @@
     if (!doMes.length) {
       const p = document.createElement('p'); p.className = 'ev-muted-line'; p.textContent = 'Sem faturas neste mês'; el.append(p); return;
     }
-    const grupos = d3.groups(doMes, (f) => String(f.ceme)).map(([ceme, fs]) => ({ ceme, fs: fs.sort((a, b) => String(a.data).localeCompare(String(b.data))), total: d3.sum(fs, valorEf), kwh: d3.sum(fs, (f) => Number(f.kwh) || 0), kwhP: d3.sum(fs, kwhPago), cash: d3.sum(fs, (f) => Number(f.cashback) || 0) }))
+    const grupos = d3.groups(doMes, (f) => String(f.ceme)).map(([ceme, fs]) => ({ ceme, fs: fs.sort((a, b) => String(a.data).localeCompare(String(b.data))), total: d3.sum(fs, valorEf), kwh: d3.sum(fs, (f) => Number(f.kwh) || 0), kwhP: d3.sum(fs, kwhPago), tx: d3.sum(fs, taxasDe), cash: d3.sum(fs, (f) => Number(f.cashback) || 0) }))
       .sort((a, b) => b.total - a.total);
     for (const g of grupos) {
       const box = document.createElement('div'); box.className = 'ev-fgrp';
@@ -1051,7 +1074,7 @@
       const nm = document.createElement('span'); nm.className = 'ev-fgrp-n'; nm.textContent = g.ceme;
       const tot = document.createElement('span'); tot.className = 'ev-fgrp-t'; tot.textContent = eur.format(g.total);
       const meta = document.createElement('span'); meta.className = 'ev-fgrp-m';
-      meta.textContent = `${g.fs.length} ${g.fs.length === 1 ? 'carregamento' : 'carregamentos'} · ${n1.format(g.kwh)} kWh · ${eur3.format(g.kwhP ? g.total / g.kwhP : 0)}/kWh`;
+      meta.textContent = `${g.fs.length} ${g.fs.length === 1 ? 'carregamento' : 'carregamentos'} · ${n1.format(g.kwh)} kWh · ${eur3.format(g.kwhP ? (g.total - g.tx) / g.kwhP : 0)}/kWh`;
       const chv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); chv.setAttribute('viewBox', '0 0 24 24'); chv.setAttribute('class', 'ev-cchev');
       const pth = document.createElementNS('http://www.w3.org/2000/svg', 'path'); pth.setAttribute('d', 'M6 9l6 6 6-6'); chv.append(pth);
       const tw = document.createElement('span'); tw.className = 'ev-fgrp-t';
@@ -1070,7 +1093,7 @@
         const al = alertasPorId.get(String(f.id));
         if (al && al.caro) tr.className = 'ev-caro';
         const kwh = Number(f.kwh) || 0, val = Number(f.valor) || 0;
-        const cells = [String(Number(String(f.data).slice(8, 10))), n1.format(kwh) + ' kWh', kwh && !gemsDe(f) ? eur3.format(val / kwh) : '—', celValor(f), Number(f.cashback) ? eur.format(Number(f.cashback)) : '—'];
+        const cells = [String(Number(String(f.data).slice(8, 10))), n1.format(kwh) + ' kWh', kwh && !gemsDe(f) ? eur3.format((val - taxasDe(f)) / kwh) : '—', celValor(f), Number(f.cashback) ? eur.format(Number(f.cashback)) : '—'];
         cells.forEach((t, i) => {
           const td = document.createElement('td'); if (i === 3 && gemsDe(f)) pintaGratis(td, f); else td.textContent = t; if (i) td.className = 'ev-num'; if (i === 4 && Number(f.cashback)) td.classList.add('ev-cashg');
           if (i === 0 && al && al.caro) { const b = document.createElement('span'); b.className = 'ev-badge'; b.textContent = 'Caro'; td.append(b); }
