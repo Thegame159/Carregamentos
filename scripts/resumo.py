@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Gera data/resumo.json (resumo do mês atual) para o widget do Android (KWGT).
-Uso: python3 scripts/resumo.py   (a partir da raiz do repositório)"""
+Uso: python3 scripts/resumo.py   (a partir da raiz do repositório)
+Com a variável AO_VIVO (JSON {"t": "AAAA-MM-DDTHH:MM", "pct", "aut", "odo", "consumo"}) junta a leitura
+do carro no Home Assistant, sem a gravar nos CSV (o servidor do Home Assistant usa isto de 15 em 15 min)."""
 import csv, json, os
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -9,6 +11,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = os.path.join(RAIZ, 'widget')  # dados do widget (atualizados sempre)
 SAIDA = os.path.join(RAIZ, 'data')  # o KWGT lê data/resumo.json
 CONSUMO_FOCUS = 4.35  # L/100 km
+CAP_UTIL = 61.9  # kWh úteis medidos no teste de carga grande de 12/12/2026 (igual aos cartões do Home Assistant)
 MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
          'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 
@@ -36,12 +39,26 @@ kwh = sum(num(r['kwh']) for r in fat)
 pago = gasto - cash
 km = next((num(r['km']) for r in ler('km.csv') if r['mes'][:7] == mes), 0.0)
 odo = sorted(ler('odometro.csv'), key=lambda r: r['data'])
+vivo = None
+try:
+    vivo = json.loads(os.environ.get('AO_VIVO') or 'null')
+except ValueError:
+    vivo = None
+if vivo and num(vivo.get('odo')) > 0:
+    if not odo or num(vivo['odo']) > num(odo[-1]['km']):
+        odo.append({'data': vivo['t'][:10], 'km': str(vivo['odo'])})
+    antes_mes = [r for r in odo if r['data'] < mes + '-01']
+    if antes_mes:
+        km = max(km, num(vivo['odo']) - num(antes_mes[-1]['km']))
 gas = sorted(ler('gasoleo.csv'), key=lambda r: r['data'])
 preco = num(gas[-1]['preco_litro']) if gas else 0.0
 focus = km / 100 * CONSUMO_FOCUS * preco if km else 0.0
 poup = focus - pago if km else None
 
 bat = sorted(ler('bateria.csv'), key=lambda r: r['data_hora']) if os.path.exists(os.path.join(D, 'bateria.csv')) else []
+if vivo and num(vivo.get('pct')) > 0 and (not bat or vivo['t'] > bat[-1]['data_hora']):
+    bat.append({'data_hora': vivo['t'], 'pct': str(vivo['pct']), 'autonomia_km': str(vivo.get('aut') or ''),
+                'odometro': str(vivo.get('odo') or ''), 'consumo': str(vivo.get('consumo') or '')})
 b = bat[-1] if bat else None
 
 def custo_real(mes):
@@ -66,7 +83,7 @@ def custo_real(mes):
         ult = [r for r in todas if r['data'] <= dz][-15:]
         kp = sum(num(r['kwh']) * (ef(r) / num(r['valor']) if num(r['valor']) else 1) for r in ult)
         pref = sum(ef(r) - num(r['cashback']) for r in ult) / kp if kp else 0
-    delta = (num(z['pct']) - num(a['pct'])) / 100 * 64
+    delta = (num(z['pct']) - num(a['pct'])) / 100 * CAP_UTIL
     # Energia na bateria vale ao preço dos últimos carregamentos (igual ao painel).
     fica = 0
     if delta > 0:
@@ -118,7 +135,7 @@ res = {
     'atualizado': agora.strftime('%d/%m %H:%M'),
     'bateria_pct': int(num(b['pct'])) if b else 0,
     'bateria': f"{int(num(b['pct']))}% · {int(num(b['autonomia_km']))} km" if b else '—',
-    'bateria_kwh': (f"{num(b['pct']) / 100 * 64:.1f}".replace('.', ',') + ' kWh') if b else '—',
+    'bateria_kwh': (f"{num(b['pct']) / 100 * CAP_UTIL:.1f}".replace('.', ',') + ' kWh') if b else '—',
     'bateria_quando': (b['data_hora'][8:10] + '/' + b['data_hora'][5:7] + ' ' + b['data_hora'][11:16]) if b else '—',
 }
 with open(os.path.join(SAIDA, 'resumo.json'), 'w', encoding='utf-8') as f:
