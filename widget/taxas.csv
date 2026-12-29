@@ -5,3 +5,4 @@ OCT-11728215,0.38,Octopus 12/12 13:23–14:21 (mesmo posto): ligação 0,29 € 
 OCT-20261218,0.40,Octopus 18/12 16:01–17:13 (Mobi.E BrightCity Matosinhos): ligação 0,29 € + tempo 71 min 0,12 €; energia a 0 €/kWh; id provisório (a app não mostra o n.º do recibo)
 OCT-12090554,0.37,Octopus 26/12 15:43–16:32 (Mobi.E BrightCity Matosinhos): ligação 0,29 € + tempo 49 min 0,08 €; energia a 0 €/kWh
 OCT-20261229,0.37,Octopus 29/12 19:30–20:25 (Powerdot Hotel Cidnay Santo Tirso, AC): ligação 0,37 € + energia 6,6 kWh 2,77 € (0,42 €/kWh); id provisório (a app não mostra o n.º do recibo)
+OCT-20261229B,0.37,Octopus 29/12 21:03–22:11 (EDP, C.C. Parque Nascente, Gondomar, AC): ligação 0,37 € + energia 8,15 kWh 3,26 € (0,40 €/kWh); id provisório (a app não mostra o n.º do recibo)
